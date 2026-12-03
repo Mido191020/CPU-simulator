@@ -1,5 +1,6 @@
 #include <iostream>
 #include <cstdio> // For printf
+#include <cstring>
 
 #define NUM_REGS 8
 
@@ -36,10 +37,19 @@ typedef struct {
     int interrupts_enabled;
 } CPU;
 
+const size_t MEMORY_SIZE = 1024;
+
 // --- 2. THE CPU ENGINE ---
 
 // Returns 1 if CPU should keep running, 0 if HALT
-int cpu_step(CPU *ptr, Instruction Memory[]) {
+int cpu_step(CPU *ptr, Instruction Memory[], size_t memory_size) {
+    if (ptr == nullptr) {
+        return 0;
+    }
+    if (ptr->pc >= memory_size) {
+        fprintf(stderr, "CPU fault: program counter out of bounds\n");
+        return 0;
+    }
 
     // 1. FETCH
     Instruction instr = Memory[ptr->pc];
@@ -48,6 +58,10 @@ int cpu_step(CPU *ptr, Instruction Memory[]) {
     switch (instr.opcode) {
         case OP_MOV_IMM: {
             int target_reg = instr.r1;
+            if (target_reg < 0 || target_reg >= NUM_REGS) {
+                fprintf(stderr, "CPU fault: invalid destination register\n");
+                return 0;
+            }
             int value = instr.arg2.imm_value;
             ptr->regs[target_reg] = value;
             break;
@@ -56,6 +70,11 @@ int cpu_step(CPU *ptr, Instruction Memory[]) {
         case OP_ADD_REG: {
             int target_reg = instr.r1;
             int source_reg = instr.arg2.reg_index;
+            if (target_reg < 0 || target_reg >= NUM_REGS ||
+                source_reg < 0 || source_reg >= NUM_REGS) {
+                fprintf(stderr, "CPU fault: invalid register index\n");
+                return 0;
+            }
             int source_value = ptr->regs[source_reg];
             ptr->regs[target_reg] += source_value;
             break;
@@ -63,6 +82,10 @@ int cpu_step(CPU *ptr, Instruction Memory[]) {
 
         case OP_ADD_IMM: {
             int target_reg = instr.r1;
+            if (target_reg < 0 || target_reg >= NUM_REGS) {
+                fprintf(stderr, "CPU fault: invalid destination register\n");
+                return 0;
+            }
             int value = instr.arg2.imm_value;
             ptr->regs[target_reg] += value;
             break;
@@ -90,10 +113,11 @@ int cpu_step(CPU *ptr, Instruction Memory[]) {
 
 int main() {
     // A. Initialize Hardware
-    CPU cpu = {0}; // Zero out registers and PC
+    CPU cpu = {}; // Zero out registers and PC
     cpu.mode = USER_MODE; // Start in User Mode
 
-    Instruction memory[1024]; // 1KB of Instruction Memory
+    Instruction memory[MEMORY_SIZE]; // 1KB of Instruction Memory
+    memset(memory, 0, sizeof(memory));
 
     // B. Load "Test Program" into Memory manually
     // Program:
@@ -130,7 +154,7 @@ int main() {
                (cpu.mode == KERNEL_MODE) ? "KERNEL" : "USER");
 
         // Execute one step
-        running = cpu_step(&cpu, memory);
+        running = cpu_step(&cpu, memory, MEMORY_SIZE);
 
         // [Optional] Sleep or wait here to slow it down if you want
     }
